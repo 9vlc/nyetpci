@@ -7,28 +7,25 @@
 #include <sys/ioctl.h>
 #include <sys/pciio.h>
 
-#include <errno.h>
+#include <stdbool.h>
 #include <stdint.h>
 
 #include <nyetpci.h>
 
-int
-nyetpci_device_exists(struct nyetpci_ctx *pci)
+/*
+ * Check if this is a real PCI device
+ */
+bool
+nyetpci_is_device(
+	nyetpci_plat_t *plat,
+	const nyetpci_sel_t *sel
+	)
 {
-	struct pci_io io = {
-		.pi_sel = {
-			pci->sel.dom,
-			pci->sel.bus,
-			pci->sel.dev,
-			pci->sel.func
-		},
-		.pi_reg = 0,
-		.pi_width = 4,
-	};
+	uint32_t n;
 
-	if (ioctl(pci->plat.pcifd, PCIOCREAD, &io) < 0) {
-		return (0);
+	if (nyetpci_get_cfg(plat, sel, 0, 4, &n) < 0) {
+		return (false);
 	}
 
-	return (1);
+	return (true);
 }

@@ -5,17 +5,28 @@
  * Dummy platform implementation
  */
 
-#include <stdint.h>
-
 #include <nyetpci.h>
 
 /*
  * Read from the config space
+ * The requested register must be aligned to requested byte width
+ * The width must be one of: 1, 2, 4
+ *
+ * Returns:
+ *   0 - Success
+ *  -1 - Error
  */
 int
-nyetpci_cfg_read(struct nyetpci_ctx *pci, int reg, int width, uint32_t *val)
+nyetpci_get_cfg(
+	nyetpci_plat_t *plat,
+	const nyetpci_sel_t *sel,
+	int reg,
+	int width,
+	void *val
+	)
 {
-	(void)pci;
+	(void)plat;
+	(void)sel;
 	(void)reg;
 	(void)width;
 	(void)val;
@@ -24,11 +35,24 @@ nyetpci_cfg_read(struct nyetpci_ctx *pci, int reg, int width, uint32_t *val)
 
 /*
  * Write to the config space
+ * The requested register must be aligned to requested byte width
+ * The width must be one of: 1, 2, 4
+ *
+ * Returns:
+ *   0 - Success
+ *  -1 - Error
  */
 int
-nyetpci_cfg_write(struct nyetpci_ctx *pci, int reg, int width, uint32_t *val)
+nyetpci_set_cfg(
+	nyetpci_plat_t *plat,
+	const nyetpci_sel_t *sel,
+	int reg,
+	int width,
+	const void *val
+	)
 {
-	(void)pci;
+	(void)plat;
+	(void)sel;
 	(void)reg;
 	(void)width;
 	(void)val;

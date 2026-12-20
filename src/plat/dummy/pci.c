@@ -3,11 +3,20 @@
  * Copyright (c) 2026 Alexey Laurentsyeu <alex@paidbsd.org>
  */
 
+#include <stdbool.h>
+
 #include <nyetpci.h>
 
-int
-nyetpci_device_exists(struct nyetpci_ctx *pci)
+/*
+ * Check if this is a real PCI device
+ */
+bool
+nyetpci_is_device(
+	nyetpci_plat_t *plat,
+	const nyetpci_sel_t *sel
+	)
 {
-	(void)pci;
+	(void)plat;
+	(void)sel;
 	return (0);
 }

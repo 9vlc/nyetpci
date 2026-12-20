@@ -11,7 +11,7 @@
 #include <nyetpci.h>
 
 /*
- * Parse a PCI selector
+ * Parse a PCI selector string
  * Adapted from FreeBSD's /usr/src/usr.sbin/pciconf/pciconf.c
  *
  * Returns:
@@ -19,7 +19,10 @@
  *  -1 - Failure
  */
 int
-nyetpci_parse_sel(const char *str, struct nyetpci_sel *sel)
+nyetpci_parse_sel(
+	const char * restrict str,
+	nyetpci_sel_t *sel
+	)
 {
 	const char *ep;
 	char *eppos;

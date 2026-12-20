@@ -5,16 +5,35 @@
 
 #include <nyetpci.h>
 
+/*
+ * Initialize the platform context
+ * Must be called before any other nyetpci function!
+ *
+ * Returns:
+ *   0 - Success
+ *  -1 - Error
+ */
 int
-nyetpci_init(struct nyetpci_ctx *pci)
+nyetpci_plat_init(
+	nyetpci_plat_t *plat
+	)
 {
-	(void)pci;
+	(void)plat;
 	return (0);
 }
 
+/*
+ * Deinitialize the platform context
+ *
+ * Returns:
+ *   0 - Success
+ *  -1 - Error
+ */
 int
-nyetpci_free(struct nyetpci_ctx *pci)
+nyetpci_plat_free(
+	nyetpci_plat_t *plat
+	)
 {
-	(void)pci;
+	(void)plat;
 	return (0);
 }

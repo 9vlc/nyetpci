@@ -3,129 +3,184 @@
  * Copyright (c) 2026 Alexey Laurentsyeu <alex@paidbsd.org>
  */
 
+#include <assert.h>
 #include <stdint.h>
 
 #include <nyetpci.h>
-#include <build/debug.h>
 
-#define A_PCI_CAM_CA 0xCF8 /* Write to select address */
-#define A_PCI_CAM_CD 0xCFC /* Read/write to access it */
+#define A_PCI_CAM_CA	0xCF8u /* _out to select address */
+#define A_PCI_CAM_CD	0xCFCu /* _in / _out to access it */
 
-/*
- * Convert enable,bus,device,function,register to an IO port access value
- * Send it to 0xCF8 / 0xCFC
- */
-#define PCI_CAM_QUERY(ENABLE, BUS, DEV, FUNC, REG) ( \
-		(((uint32_t)(ENABLE) & 0x01) << 31) | \
-		(((uint32_t)(BUS) & 0xFF) << 16) | \
-		(((uint32_t)(DEV) & 0x1F) << 11) | \
-		(((uint32_t)(FUNC) & 0x07) << 8) | \
-		((uint32_t)(REG) & 0xFC) \
+#define DEF(T) static inline T __attribute__((always_inline))
+
+DEF(uint32_t)
+cam_query(
+	bool enable,
+	uint8_t bus,
+	uint8_t dev,
+	uint8_t func,
+	uint8_t reg
 	)
+{
+	return (0
+		| (uint32_t)enable << 31
+		| (bus  & 0xFF)    << 16
+		| (dev  & 0x1F)    << 11
+		| (func & 0x1F)    <<  8
+		| (reg  & 0xFC)
+	);
+}
 
-static inline uint8_t
-_inb(uint16_t port)
+DEF(uint8_t)
+_inb(
+	uint16_t port
+	)
 {
 	uint8_t ret;
 	__asm__ __volatile__("inb %w1, %0" : "=a"(ret) : "Nd"(port));
 	return (ret);
 }
 
-static inline void
-_outb(uint16_t port, uint8_t byte)
+DEF(void)
+_outb(
+	uint16_t port,
+	uint8_t byte
+	)
 {
 	__asm__ __volatile__("outb %0, %w1" :: "a"(byte), "Nd"(port));
 }
 
-static inline uint16_t
-_inw(uint16_t port)
+DEF(uint16_t)
+_inw(
+	uint16_t port
+	)
 {
 	uint16_t ret;
 	__asm__ __volatile__("inw %w1, %0" : "=a"(ret) : "Nd"(port));
 	return (ret);
 }
 
-static inline void
-_outw(uint16_t port, uint16_t word)
+DEF(void)
+_outw(
+	uint16_t port,
+	uint16_t word
+	)
 {
 	__asm__ __volatile__("outw %0, %w1" :: "a"(word), "Nd"(port));
 }
 
-static inline uint32_t
-_inl(uint16_t port)
+DEF(uint32_t)
+_inl(
+	uint16_t port
+	)
 {
 	uint32_t ret;
 	__asm__ __volatile__("inl %w1, %0" : "=a"(ret) : "Nd"(port));
 	return (ret);
 }
 
-static inline void
-_outl(uint16_t port, uint32_t dword)
+DEF(void)
+_outl(
+	uint16_t port,
+	uint32_t dword
+	)
 {
 	__asm__ __volatile__("outl %0, %w1" :: "a"(dword), "Nd"(port));
 }
 
+/*
+ * Read from the config space
+ * The requested register must be aligned to requested byte width
+ * The width must be one of: 1, 2, 4
+ * This platform cannot use domains other than 0
+ *
+ * Returns:
+ *   0 - Success
+ *  -1 - Error
+ */
 int
-nyetpci_cfg_read(struct nyetpci_ctx *pci, int reg, int width, uint32_t *val)
+nyetpci_get_cfg(
+	nyetpci_plat_t *plat,
+	const nyetpci_sel_t *sel,
+	int reg,
+	int width,
+	void *val
+	)
 {
-	if ((width != 1 && width != 2 && width != 4) || (reg % width) != 0) {
-		LOG("Invalid width or unaligned register");
-		return (-1);
-	}
+	(void)plat;
 
-	if (pci->sel.dom != 0) {
-		LOG("CAM can only access domain 0");
-		return (-1);
-	}
+	assert(width == 1 || width == 2 || width == 4);
+	assert(reg % width == 0);
+	assert(sel->dom == 0);
 
-	_outl(A_PCI_CAM_CA, PCI_CAM_QUERY(
-		1, pci->sel.bus, pci->sel.dev, pci->sel.func, reg
+	_outl(A_PCI_CAM_CA, cam_query(
+		1, sel->bus, sel->dev, sel->func, reg
 	));
 
 	switch (width) {
 	case 1:
-		*val = (_inb(A_PCI_CAM_CD + (reg & 3)));
+		*(uint8_t *)val = (_inb(A_PCI_CAM_CD + (reg & 3)));
 		break;
 
 	case 2:
-		*val = (_inw(A_PCI_CAM_CD + (reg & 2)));
+		*(uint16_t *)val = (_inw(A_PCI_CAM_CD + (reg & 2)));
 		break;
 
-	default: /* 4 */
-		*val = (_inl(A_PCI_CAM_CD));
+	case 4:
+		*(uint32_t *)val = (_inl(A_PCI_CAM_CD));
+		break;
+
+	default:
+		return (-1);
 	}
 
 	return (0);
 }
 
+/*
+ * Write to the config space
+ * The requested register must be aligned to requested byte width
+ * The width must be one of: 1, 2, 4
+ * This platform cannot use domains other than 0
+ *
+ * Returns:
+ *   0 - Success
+ *  -1 - Error
+ */
 int
-nyetpci_cfg_write(struct nyetpci_ctx *pci, int reg, int width, uint32_t *val)
+nyetpci_set_cfg(
+	nyetpci_plat_t *plat,
+	const nyetpci_sel_t *sel,
+	int reg,
+	int width,
+	const void *val
+	)
 {
-	if ((width != 1 && width != 2 && width != 4) || (reg % width) != 0) {
-		LOG("Invalid width or unaligned register");
-		return (-1);
-	}
+	(void)plat;
 
-	if (pci->sel.dom != 0) {
-		LOG("CAM can only access domain 0");
-		return (-1);
-	}
+	assert((width == 1 || width == 2 || width == 4));
+	assert((reg % width) == 0);
+	assert(sel->dom == 0);
 
-	_outl(A_PCI_CAM_CA, PCI_CAM_QUERY(
-		1, pci->sel.bus, pci->sel.dev, pci->sel.func, reg
+	_outl(A_PCI_CAM_CA, cam_query(
+		1, sel->bus, sel->dev, sel->func, reg
 	));
 
 	switch (width) {
 	case 1:
-		_outb(A_PCI_CAM_CD + (reg & 3), (uint8_t)*val);
+		_outb(A_PCI_CAM_CD + (reg & 3), *(const uint8_t *)val);
 		break;
 
 	case 2:
-		_outw(A_PCI_CAM_CD + (reg & 2), (uint16_t)*val);
+		_outw(A_PCI_CAM_CD + (reg & 2), *(const uint16_t *)val);
 		break;
 
-	default: /* 4 */
-		_outl(A_PCI_CAM_CD, (uint32_t)*val);
+	case 4:
+		_outl(A_PCI_CAM_CD, *(const uint32_t *)val);
+		break;
+
+	default:
+		return (-1);
 	}
 
 	return (0);

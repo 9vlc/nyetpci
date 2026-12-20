@@ -1,4 +1,4 @@
-.include "mb/init.mk"
+.include "contrib/mb/init.mk"
 .include "src/dirs.mk"
 
 .if !make(clean)

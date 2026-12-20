@@ -6,100 +6,350 @@
 #ifndef _NYETPCI_H
 #define _NYETPCI_H
 
+#include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
-/*
- * Stub the NYETPCI_PLAT_ stuff
- */
-#if defined(__FreeBSD__)
-#  ifndef NYETPCI_PLAT_FREEBSD
-#    define NYETPCI_PLAT_FREEBSD
-#  endif
+#define DEF(T) static inline T __attribute__((always_inline))
+
+#define NYETPCI_LINUX_FDCACHE_SIZE	5
+
+/* ============================================================================
+ * Structures
+ * ==========================================================================*/
+
+#if defined(NYETPCI_PLAT_METAL_ECAM)
+struct nyetpci_ecam_slice {
+	uintptr_t base;
+	uint16_t dom;
+	uint8_t bus_start;
+	uint8_t bus_end;
+};
+typedef struct nyetpci_ecam_slice nyetpci_ecam_slice_t;
 #endif
 
-/*
- * Stuff some platforms might want
- */
+/* Platform-specific info */
 struct nyetpci_plat {
-#if defined(NYETPCI_PLAT_FREEBSD)
+#if defined(NYETPCI_PLAT_METAL_ECAM)
+	struct nyetpci_ecam_slice *slices;
+	size_t num_slices;
+
+#elif defined(NYETPCI_PLAT_FREEBSD)
 	int pcifd;
+
+#elif defined(NYETPCI_PLAT_LINUX)
+	/* Cache FDs to last opened PCI devices */
+	int fdcache[NYETPCI_LINUX_FDCACHE_SIZE];
+
 #else
 	int _dummy;
 #endif
 };
+typedef struct nyetpci_plat nyetpci_plat_t;
 
-/*
- * Some structs
- */
-
-/* PCI device selector */
 struct nyetpci_sel {
 	uint16_t dom;
 	uint8_t bus;
 	uint8_t dev;
 	uint8_t func;
 };
+typedef struct nyetpci_sel nyetpci_sel_t;
 
-/* Context passed to functions */
-struct nyetpci_ctx {
-	struct nyetpci_plat plat;
-	struct nyetpci_sel sel;
-};
-
-/* Filter for pci_find_devices() */
-struct nyetpci_filter {
+struct nyetpci_desc {
 	uint16_t vendor;
 	uint16_t device;
-	uint16_t subvendor;
-	uint16_t subdevice;
-	uint32_t class;
-	uint32_t subclass;
+	uint16_t subsystem_vendor;
+	uint16_t subsystem_device;
+	uint8_t class;
+	uint8_t subclass;
 };
+typedef struct nyetpci_desc nyetpci_desc_t;
 
-/* Flags for pci_find_devices() */
-#define NYETPCI_FILTER_VENDOR		((uint32_t)1 << 0)
-#define NYETPCI_FILTER_DEVICE		((uint32_t)1 << 1)
-#define NYETPCI_FILTER_SUBVENDOR	((uint32_t)1 << 2)
-#define NYETPCI_FILTER_SUBDEVICE	((uint32_t)1 << 3)
-#define NYETPCI_FILTER_CLASS		((uint32_t)1 << 4)
-#define NYETPCI_FILTER_SUBCLASS		((uint32_t)1 << 5)
-#define NYETPCI_FILTER_ANYTHING		((uint32_t)1 << 6)
+/* For nyetpci_find() */
+enum nyetpci_fflags {
+	NYETPCI_FIND_VENDOR		= 1u << 0,
+	NYETPCI_FIND_DEVICE		= 1u << 1,
+	NYETPCI_FIND_SUBSYSTEM_VENDOR	= 1u << 2,
+	NYETPCI_FIND_SUBSYSTEM_DEVICE	= 1u << 3,
+	NYETPCI_FIND_CLASS		= 1u << 4,
+	NYETPCI_FIND_SUBCLASS		= 1u << 5,
+	NYETPCI_FIND_ANYTHING		= 1u << 6
+};
+typedef enum nyetpci_fflags nyetpci_fflags_t;
 
-/*
- * Provided by platform
- */
-int nyetpci_init(struct nyetpci_ctx *pci);
-int nyetpci_free(struct nyetpci_ctx *pci);
-int nyetpci_cfg_read(struct nyetpci_ctx *pci, int reg, int width,
-	uint32_t *val);
-int nyetpci_cfg_write(struct nyetpci_ctx *pci, int reg, int width,
-	uint32_t *val);
-int nyetpci_device_exists(struct nyetpci_ctx *pci);
+/* For nyetpci_bar_map() */
+enum nyetpci_bflags {
+	NYETPCI_BAR_RO			= 1u << 0
+};
+typedef enum nyetpci_bflags nyetpci_bflags_t;
 
-/* Not platform dependent but for now guarded because of libc */
-#if !defined(NYETPCI_PLAT_METAL_CAM) && !defined(NYETPCI_PLAT_METAL_ECAM)
-int nyetpci_parse_sel(const char *str, struct nyetpci_sel *sel);
-#endif
-
+/* ============================================================================
+ * Functions: Generic
+ * ==========================================================================*/
 
 /*
- * Platform-independent
+ * Check if this is a real PCI device
  */
-int nyetpci_is_gpu(struct nyetpci_ctx *pci);
+bool
+nyetpci_is_device(
+	nyetpci_plat_t *plat,
+	const nyetpci_sel_t *sel
+	);
 
-int nyetpci_get_vendor(struct nyetpci_ctx *pci, uint16_t *vendor);
-int nyetpci_get_device(struct nyetpci_ctx *pci, uint16_t *device);
-int nyetpci_get_subvendor(struct nyetpci_ctx *pci, uint16_t *subvendor);
-int nyetpci_get_subdevice(struct nyetpci_ctx *pci, uint16_t *subdevice);
+/*
+ * Find PCI devices
+ *
+ * Returns:
+ *   0 - Success
+ *  -1 - Error
+ */
+int
+nyetpci_find(
+	nyetpci_plat_t *plat,
+	const nyetpci_desc_t *filt,
+	nyetpci_fflags_t flags,
+	nyetpci_sel_t matches[],
+	uint32_t matches_max,
+	uint32_t *matches_num
+	);
 
-int nyetpci_bar_is_ioport(uint32_t bar);
-int nyetpci_bar_is_64bit(uint32_t bar);
-int nyetpci_bar_is_prefetchable(uint32_t bar);
-uint64_t nyetpci_bar_get_paddr(struct nyetpci_ctx *pci, int reg,
-	uint64_t *len);
+/*
+ * Get the vendor, device, subvendor, subdevice
+ *
+ * Returns:
+ *   0 - Success
+ *  -1 - Error
+ */
+int
+nyetpci_get_desc(
+	nyetpci_plat_t *plat,
+	const nyetpci_sel_t *sel,
+	nyetpci_desc_t *desc
+	);
 
-uint32_t nyetpci_find_devices(struct nyetpci_ctx *pci,
-	struct nyetpci_filter *filt, int flags,
-	struct nyetpci_sel *matches, uint32_t matches_len);
+/*
+ * Parse a PCI selector string
+ * Adapted from FreeBSD's /usr/src/usr.sbin/pciconf/pciconf.c
+ *
+ * Returns:
+ *   0 - Success
+ *  -1 - Failure
+ */
+int
+nyetpci_parse_sel(
+	const char * restrict str,
+	nyetpci_sel_t *sel
+	);
+
+/* ============================================================================
+ * Functions: Platform-provided
+ * ==========================================================================*/
+
+/*
+ * Initialize the platform context
+ * Must be called before any other nyetpci function!
+ *
+ * Returns:
+ *   0 - Success
+ *  -1 - Error
+ */
+int
+nyetpci_plat_init(
+	nyetpci_plat_t *plat
+	);
+
+/*
+ * Deinitialize the platform context
+ *
+ * Returns:
+ *   0 - Success
+ *  -1 - Error
+ */
+int
+nyetpci_plat_free(
+	nyetpci_plat_t *plat
+	);
+
+/*
+ * Map a BAR using a platform-specific method
+ *
+ * Returns:
+ *   NULL - Error
+ *   Addr - Address to mapping
+ */
+void *
+nyetpci_plat_bar_map(
+	nyetpci_plat_t *plat,
+	const nyetpci_sel_t *sel,
+	int reg,
+	nyetpci_bflags_t flags,
+	size_t *len
+	);
+
+/*
+ * Unmap a BAR using a platform-specific method
+ *
+ * Returns:
+ *  -1 - Error
+ *   0 - Success
+ */
+int
+nyetpci_plat_bar_unmap(
+	nyetpci_plat_t *plat,
+	const nyetpci_sel_t *sel,
+	void *addr,
+	size_t len
+	);
+
+/* ============================================================================
+ * Functions: Config space I/O
+ * ==========================================================================*/
+
+/*
+ * Read from the config space
+ * The requested register must be aligned to requested byte width
+ * The width must be one of: 1, 2, 4
+ *
+ * Returns:
+ *   0 - Success
+ *  -1 - Error
+ */
+int
+nyetpci_get_cfg(
+	nyetpci_plat_t *plat,
+	const nyetpci_sel_t *sel,
+	int reg,
+	int width,
+	void *val
+	);
+
+/*
+ * Write to the config space
+ * The requested register must be aligned to requested byte width
+ * The width must be one of: 1, 2, 4
+ *
+ * Returns:
+ *   0 - Success
+ *  -1 - Error
+ */
+int
+nyetpci_set_cfg(
+	nyetpci_plat_t *plat,
+	const nyetpci_sel_t *sel,
+	int reg,
+	int width,
+	const void *val
+	);
+
+/* ============================================================================
+ * Functions: BARs
+ * ==========================================================================*/
+
+/*
+ * Check is this a valid BAR register
+ */
+DEF(bool)
+nyetpci_is_bar_reg(
+	int reg
+	)
+{
+	return (0
+		|| reg == 0x10
+		|| reg == 0x14
+		|| reg == 0x18
+		|| reg == 0x1C
+		|| reg == 0x20
+		|| reg == 0x24
+		|| reg == 0x30);
+}
+
+/*
+ * Check if a BAR (register value) is an I/O port
+ */
+DEF(bool)
+nyetpci_is_bar_ioport(
+	uint32_t bar
+	)
+{
+	return (bar & 0x01);
+}
+
+/*
+ * Check if a BAR (register value) is 64-bit
+ */
+DEF(bool)
+nyetpci_is_bar_64bit(
+	uint32_t bar
+	)
+{
+	return ((bar & 0x06) == 0x04);
+}
+
+/*
+ * Check if a BAR is prefetchable
+ */
+DEF(bool)
+nyetpci_is_bar_prefetchable(
+	uint32_t bar
+	)
+{
+	if (nyetpci_is_bar_ioport(bar)) {
+		return (false);
+	}
+
+	return (bar & 0x08);
+}
+
+/*
+ * Get the physical address of a BAR
+ *
+ * Returns:
+ *   0 - Error
+ *  >0 - Address
+ *
+ * Takes and writes to a pointer to a length variable.
+ * If the pointer is NULL, do not size the BAR.
+ * On error the length is set to 0 if the pointer is not NULL.
+ */
+uint64_t
+nyetpci_get_bar_phys(
+	nyetpci_plat_t *plat,
+	const nyetpci_sel_t *sel,
+	int reg,
+	size_t *len
+	);
+
+/*
+ * Map a memory BAR into the address space
+ *
+ * Returns:
+ *  NULL - Error
+ *  Addr - Address of the mapping
+ */
+void *
+nyetpci_bar_map(
+	nyetpci_plat_t *plat,
+	const nyetpci_sel_t *sel,
+	int reg,
+	nyetpci_bflags_t flags,
+	size_t *len
+	);
+
+/*
+ * Unmap a BAR mapped with nyetpci_bar_map()
+ *
+ * Returns:
+ *   0 - Success
+ *  -1 - Error
+ */
+int
+nyetpci_bar_unmap(
+	nyetpci_plat_t *plat,
+	const nyetpci_sel_t *sel,
+	void *addr,
+	size_t len
+	);
+
+#undef DEF
 
 #endif /* _NYETPCI_H */

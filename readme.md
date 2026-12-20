@@ -1,3 +1,5 @@
-# nyetpci
+![nyetpci](resources/nyetpci_logo.png)
+-------
+Tiny cross-platform PCI library.
 
-Tiny cross-platform PCI library for my stuff
+WIP.
