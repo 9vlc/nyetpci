@@ -20,7 +20,7 @@
  * The width must be one of: 1, 2, 4
  */
 int
-nyetpci_get_cfg(
+nyetpci_cfg_get(
 	nyetpci_plat_t *plat,
 	const nyetpci_sel_t *sel,
 	int reg,
@@ -33,10 +33,10 @@ nyetpci_get_cfg(
 
 	struct pci_io io = {
 		.pi_sel = {
-			sel->dom,
-			sel->bus,
-			sel->dev,
-			sel->func
+			.pc_domain = sel->domain,
+			.pc_bus    = sel->bus,
+			.pc_dev    = sel->device,
+			.pc_func   = sel->function
 		},
 		.pi_reg   = reg,
 		.pi_width = width
@@ -72,7 +72,7 @@ nyetpci_get_cfg(
  * The width must be one of: 1, 2, 4
  */
 int
-nyetpci_set_cfg(
+nyetpci_cfg_set(
 	nyetpci_plat_t *plat,
 	const nyetpci_sel_t *sel,
 	int reg,
@@ -85,10 +85,10 @@ nyetpci_set_cfg(
 
 	struct pci_io io = {
 		.pi_sel = {
-			sel->dom,
-			sel->bus,
-			sel->dev,
-			sel->func
+			.pc_domain = sel->domain,
+			.pc_bus    = sel->bus,
+			.pc_dev    = sel->device,
+			.pc_func   = sel->function
 		},
 		.pi_reg   = reg,
 		.pi_width = width

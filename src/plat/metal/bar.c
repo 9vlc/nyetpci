@@ -12,31 +12,30 @@
  * Map a BAR using a platform-specific method
  *
  * Returns:
- *   NULL - Error
- *   Addr - Address to mapping
+ *  -1 - Error
+ *   0 - Success
  */
-void *
+int
 nyetpci_plat_bar_map(
 	nyetpci_plat_t *plat,
 	const nyetpci_sel_t *sel,
 	int reg,
 	nyetpci_bflags_t flags,
-	size_t *len
+	nyetpci_bar_map_t *map
 	)
 {
-	(void)flags;
+	(void)flags; /* :/ */
 
-	uint64_t bar_len = 0;
-	uint64_t paddr = nyetpci_get_bar_phys(plat, sel, reg, &bar_len);
-	if (paddr == 0 || bar_len == 0) {
-		return (NULL);
+	uint64_t paddr = nyetpci_bar_get_phys(plat, sel, reg, &map->real_length);
+	if (paddr == 0 || map->real_length == 0) {
+		return (-1);
 	}
+	map->real_maddr = (void *)(uintptr_t)paddr;
 
-	if (len != NULL) {
-		*len = bar_len;
-	}
+	map->maddr  = map->real_maddr;
+	map->length = map->real_length;
 
-	return ((void *)(uintptr_t)paddr);
+	return (0);
 }
 
 /*
@@ -49,14 +48,10 @@ nyetpci_plat_bar_map(
 int
 nyetpci_plat_bar_unmap(
 	nyetpci_plat_t *plat,
-	const nyetpci_sel_t *sel,
-	void *addr,
-	size_t len
+	nyetpci_bar_map_t *map
 	)
 {
 	(void)plat;
-	(void)sel;
-	(void)addr;
-	(void)len;
+	(void)map;
 	return (0);
 }

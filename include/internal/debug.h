@@ -6,7 +6,7 @@
 #ifndef _NYETPCI_INTERNAL_DEBUG_H
 #define _NYETPCI_INTERNAL_DEBUG_H
 
-#ifdef DEBUG
+#ifdef NYETPCI_DEBUG
 #  include <stdio.h>
 #  define DEBUG_PRINTF(...) fprintf(stderr, "nyetpci: " __VA_ARGS__)
 #else

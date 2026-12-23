@@ -3,14 +3,14 @@
  * Copyright (c) 2026 Alexey Laurentsyeu <alex@paidbsd.org>
 */
 
+#include <assert.h>
 #include <string.h>
 #include <stdbool.h>
 #include <stdint.h>
 
 #include <nyetpci.h>
 #include <internal/mmio.h>
-
-#define DEF(T) static inline T __attribute__((always_inline))
+#include <internal/debug.h>
 
 /* If we don't know the ECAM base, we need to find it through ACPI */
 #ifndef NYETPCI_ECAM_BASE
@@ -76,10 +76,12 @@ acpi_find_sdt(
 	void
 	)
 {
-#ifdef NYETPCI_RSDP_BASE
-	return (acpi_parse_sdp(ADDR(NYETPCI_RSDP_BASE), 0x100));
+#ifdef NYETPCI_ECAM_RSDP_BASE
+	DEBUG_PRINTF("Using compiled-in RSDP base\n");
+	return (acpi_parse_sdp(ADDR(NYETPCI_ECAM_RSDP_BASE), 0x100));
 	/* If we don't know the ACPI *SDP base, we need to probe for it */
 #else
+	DEBUG_PRINTF("Probing for RSDP\n");
 	uintptr_t start, end;
 	start = MMIO16(0x40E) << 4;
 	end   = start + 1024;
@@ -104,7 +106,7 @@ scan2:
 		}
 	}
 
-#endif /* NYETPCI_RSDP_BASE */
+#endif /* NYETPCI_ECAM_RSDP_BASE */
 	return (NULL);
 }
 
@@ -153,27 +155,27 @@ acpi_find_table(
 
 #endif /* NYETPCI_ECAM_BASE */
 
-DEF(ssize_t)
-populate_ecam_slices(
-	nyetpci_ecam_slice_t *slices,
-	uint32_t num_slices
+static int
+populate_slices(
+	nyetpci_plat_t *plat
 	)
 {
-	if (slices == NULL || num_slices == 0) {
-		return (-1);
-	}
+	assert(NYETPCI_DOMAIN_SLICES_MAX > 0);
 
 	/* Nice! Although, we can only do one domain confidently...:w*/
 #ifdef NYETPCI_ECAM_BASE
-	slices[0].base      = NYETPCI_ECAM_BASE;
-	slices[0].dom       = 0;
-	slices[0].bus_start = 0;
-	slices[0].bus_end   = 0xFF;
+	DEBUG_PRINTF("Using compiled-in ECAM base\n");
+	plat->num_slices          = 1;
+	plat->slice_bases[0]      = NYETPCI_ECAM_BASE;
+	plat->slices[0].domain    = 0;
+	plat->slices[0].bus_start = 0;
+	plat->slices[0].bus_end   = 0xFF;
 
 	return (1);
 
 	/* Parse ACPI for the most correct layout */
 #else
+	DEBUG_PRINTF("Using ACPI for ECAM\n");
 	const uint8_t *sdt = acpi_find_sdt();
 	if (sdt == NULL) {
 		return (-1);
@@ -198,22 +200,27 @@ populate_ecam_slices(
 	}
 
 	uint32_t mcfg_len = uread32(mcfg + 0x04);
-	uint32_t num = 0;
-	for (uint32_t off = 0x2C; off + 0x10 <= mcfg_len && num < num_slices; off += 0x10) {
+	int num = 0;
+	for (
+		uint32_t off = 0x2C;
+		off + 0x10 <= mcfg_len && num < NYETPCI_DOMAIN_SLICES_MAX;
+		off += 0x10
+	) {
 		uint64_t base = uread64(mcfg + off);
 
 		if (base == 0) {
 			continue;
 		}
 
-		slices[num].base      = (uintptr_t)base;
-		slices[num].dom       = uread16(mcfg + off + 0x08);
-		slices[num].bus_start = mcfg[off + 0x0A];
-		slices[num].bus_end   = mcfg[off + 0x0B];
+		plat->slice_bases[num]      = (uintptr_t)base;
+		plat->slices[num].domain    = uread16(mcfg + off + 0x08);
+		plat->slices[num].bus_start = mcfg[off + 0x0A];
+		plat->slices[num].bus_end   = mcfg[off + 0x0B];
 		num++;
 	}
 
-	return ((int)num);
+	plat->num_slices = num;
+	return (num);
 #endif /* NYETPCI_ECAM_BASE */
 }
 
@@ -230,12 +237,11 @@ nyetpci_plat_init(
 	nyetpci_plat_t *plat
 	)
 {
-	ssize_t num = populate_ecam_slices(plat->slices, plat->num_slices);
-	if (num < 0) {
+	if (populate_slices(plat) < 0) {
 		return (-1);
 	}
+	DEBUG_PRINTF("Got %zu slice(s)\n", plat->num_slices);
 
-	plat->num_slices = (size_t)num;
 	return (0);
 }
 

@@ -17,7 +17,7 @@
  *  -1 - Error
  */
 int
-nyetpci_get_cfg(
+nyetpci_cfg_get(
 	nyetpci_plat_t *plat,
 	const nyetpci_sel_t *sel,
 	int reg,
@@ -43,7 +43,7 @@ nyetpci_get_cfg(
  *  -1 - Error
  */
 int
-nyetpci_set_cfg(
+nyetpci_cfg_set(
 	nyetpci_plat_t *plat,
 	const nyetpci_sel_t *sel,
 	int reg,

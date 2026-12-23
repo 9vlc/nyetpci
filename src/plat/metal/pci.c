@@ -15,7 +15,7 @@ nyetpci_is_device(
 {
 	uint32_t val;
 	if (0
-		|| nyetpci_get_cfg(plat, sel, 0x00, 4, &val)  < 0
+		|| nyetpci_cfg_get(plat, sel, 0x00, 4, &val)  < 0
 		|| val                                       == 0
 		|| val                                       == UINT32_MAX
 	) {

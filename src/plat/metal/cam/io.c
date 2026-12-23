@@ -99,7 +99,7 @@ _outl(
  *  -1 - Error
  */
 int
-nyetpci_get_cfg(
+nyetpci_cfg_get(
 	nyetpci_plat_t *plat,
 	const nyetpci_sel_t *sel,
 	int reg,
@@ -111,10 +111,10 @@ nyetpci_get_cfg(
 
 	assert(width == 1 || width == 2 || width == 4);
 	assert(reg % width == 0);
-	assert(sel->dom == 0);
+	assert(sel->domain == 0);
 
 	_outl(A_PCI_CAM_CA, cam_query(
-		1, sel->bus, sel->dev, sel->func, reg
+		1, sel->bus, sel->device, sel->function, reg
 	));
 
 	switch (width) {
@@ -148,7 +148,7 @@ nyetpci_get_cfg(
  *  -1 - Error
  */
 int
-nyetpci_set_cfg(
+nyetpci_cfg_set(
 	nyetpci_plat_t *plat,
 	const nyetpci_sel_t *sel,
 	int reg,
@@ -160,10 +160,10 @@ nyetpci_set_cfg(
 
 	assert((width == 1 || width == 2 || width == 4));
 	assert((reg % width) == 0);
-	assert(sel->dom == 0);
+	assert(sel->domain == 0);
 
 	_outl(A_PCI_CAM_CA, cam_query(
-		1, sel->bus, sel->dev, sel->func, reg
+		1, sel->bus, sel->device, sel->function, reg
 	));
 
 	switch (width) {

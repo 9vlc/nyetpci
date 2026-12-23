@@ -12,46 +12,23 @@
 
 #define DEF(T) static inline T __attribute__((always_inline))
 
-#define NYETPCI_LINUX_FDCACHE_SIZE	5
+#ifndef NYETPCI_LINUX_FDCACHE_SIZE
+#  define NYETPCI_LINUX_FDCACHE_SIZE	10
+#endif
+
+#ifndef NYETPCI_DOMAIN_SLICES_MAX
+#  define NYETPCI_DOMAIN_SLICES_MAX	32
+#endif
 
 /* ============================================================================
- * Structures
+ * Structures: Generic
  * ==========================================================================*/
 
-#if defined(NYETPCI_PLAT_METAL_ECAM)
-struct nyetpci_ecam_slice {
-	uintptr_t base;
-	uint16_t dom;
-	uint8_t bus_start;
-	uint8_t bus_end;
-};
-typedef struct nyetpci_ecam_slice nyetpci_ecam_slice_t;
-#endif
-
-/* Platform-specific info */
-struct nyetpci_plat {
-#if defined(NYETPCI_PLAT_METAL_ECAM)
-	struct nyetpci_ecam_slice *slices;
-	size_t num_slices;
-
-#elif defined(NYETPCI_PLAT_FREEBSD)
-	int pcifd;
-
-#elif defined(NYETPCI_PLAT_LINUX)
-	/* Cache FDs to last opened PCI devices */
-	int fdcache[NYETPCI_LINUX_FDCACHE_SIZE];
-
-#else
-	int _dummy;
-#endif
-};
-typedef struct nyetpci_plat nyetpci_plat_t;
-
 struct nyetpci_sel {
-	uint16_t dom;
+	uint16_t domain;
 	uint8_t bus;
-	uint8_t dev;
-	uint8_t func;
+	uint8_t device;
+	uint8_t function;
 };
 typedef struct nyetpci_sel nyetpci_sel_t;
 
@@ -62,26 +39,101 @@ struct nyetpci_desc {
 	uint16_t subsystem_device;
 	uint8_t class;
 	uint8_t subclass;
+	uint8_t header_type;
+	uint8_t revision_id;
 };
 typedef struct nyetpci_desc nyetpci_desc_t;
 
-/* For nyetpci_find() */
-enum nyetpci_fflags {
-	NYETPCI_FIND_VENDOR		= 1u << 0,
-	NYETPCI_FIND_DEVICE		= 1u << 1,
-	NYETPCI_FIND_SUBSYSTEM_VENDOR	= 1u << 2,
-	NYETPCI_FIND_SUBSYSTEM_DEVICE	= 1u << 3,
-	NYETPCI_FIND_CLASS		= 1u << 4,
-	NYETPCI_FIND_SUBCLASS		= 1u << 5,
-	NYETPCI_FIND_ANYTHING		= 1u << 6
+struct nyetpci_domain_slice {
+	uint16_t domain;
+	uint8_t bus_start;
+	uint8_t bus_end;
 };
-typedef enum nyetpci_fflags nyetpci_fflags_t;
+typedef struct nyetpci_domain_slice nyetpci_domain_slice_t;
+
+struct nyetpci_bar_map {
+	void *maddr;
+	size_t length;
+	void *real_maddr;
+	size_t real_length;
+};
+typedef struct nyetpci_bar_map nyetpci_bar_map_t;
+
+#define NYETPCI_HDR_BITMASK		(0x7Fu << 0)
+#define NYETPCI_HDR_NORMAL		(0x00u << 0)
+#define NYETPCI_HDR_BRIDGE		(0x01u << 0)
+#define NYETPCI_HDR_CARDBUS		(0x02u << 0)
+#define NYETPCI_HDR_MULTIFUNC		(0x01u << 7)
+typedef uint8_t nyetpci_hdrtype_t;
+
+#define NYETPCI_CLASS_UNCLASSIFIED	0x00u
+#define NYETPCI_CLASS_MASS_STORAGE	0x01u
+#define NYETPCI_CLASS_NETWORK		0x02u
+#define NYETPCI_CLASS_DISPLAY		0x03u
+#define NYETPCI_CLASS_MULTIMEDIA	0x04u
+#define NYETPCI_CLASS_MEMORY		0x05u
+#define NYETPCI_CLASS_BRIDGE		0x06u
+#define NYETPCI_CLASS_SIMPLE_COMMS	0x07u
+#define NYETPCI_CLASS_BASE_PERIPHERAL	0x08u
+#define NYETPCI_CLASS_INPUT		0x09u
+#define NYETPCI_CLASS_DOCK		0x0Au
+#define NYETPCI_CLASS_PROCESSOR		0x0Bu
+#define NYETPCI_CLASS_SERIAL		0x0Cu
+#define NYETPCI_CLASS_WIRELESS		0x0Du
+#define NYETPCI_CLASS_INTELLIGENT_IO	0x0Eu
+#define NYETPCI_CLASS_SATELLITE_COMMS	0x0Fu
+#define NYETPCI_CLASS_CRYPTOGRAPY	0x10u
+#define NYETPCI_CLASS_SIGNAL_PROCESSOR	0x11u
+#define NYETPCI_CLASS_ACCELERATOR	0x12u
+#define NYETPCI_CLASS_INSTRUMENTATION	0x13u
+#define NYETPCI_CLASS_UNASSIGNED	0xFFu
+typedef uint8_t nyetpci_class_t;
+
+/* For nyetpci_find() */
+#define NYETPCI_FIND_ANYTHING		(1u << 0)
+#define NYETPCI_FIND_VENDOR		(1u << 1)
+#define NYETPCI_FIND_DEVICE		(1u << 2)
+#define NYETPCI_FIND_SUBSYSTEM_VENDOR	(1u << 3)
+#define NYETPCI_FIND_SUBSYSTEM_DEVICE	(1u << 4)
+#define NYETPCI_FIND_CLASS		(1u << 5)
+#define NYETPCI_FIND_SUBCLASS		(1u << 6)
+#define NYETPCI_FIND_HEADER_TYPE	(1u << 7)
+#define NYETPCI_FIND_REVISION_ID	(1u << 8)
+typedef uint32_t nyetpci_fflags_t;
 
 /* For nyetpci_bar_map() */
-enum nyetpci_bflags {
-	NYETPCI_BAR_RO			= 1u << 0
+#define NYETPCI_BAR_RO			(1u << 0)
+#define NYETPCI_BAR_VOLATILE		(1u << 1)
+#define NYETPCI_BAR_CACHED		(1u << 2)
+typedef uint32_t nyetpci_bflags_t;
+
+/* ============================================================================
+ * Structures: Platform-specific
+ * ==========================================================================*/
+
+struct nyetpci_plat_linux_fdmap {
+	nyetpci_sel_t sel;
+	int fd;
 };
-typedef enum nyetpci_bflags nyetpci_bflags_t;
+typedef struct nyetpci_plat_linux_fdmap nyetpci_plat_linux_fdmap_t;
+
+struct nyetpci_plat {
+	nyetpci_domain_slice_t slices[NYETPCI_DOMAIN_SLICES_MAX];
+	size_t num_slices;
+#if defined(NYETPCI_PLAT_METAL_ECAM)
+	uintptr_t slice_bases[NYETPCI_DOMAIN_SLICES_MAX];
+
+#elif defined(NYETPCI_PLAT_FREEBSD)
+	int pcifd;
+
+#elif defined(NYETPCI_PLAT_LINUX)
+	nyetpci_plat_linux_fdmap_t fdcache[NYETPCI_LINUX_FDCACHE_SIZE];
+
+#else
+	int _dummy;
+#endif
+};
+typedef struct nyetpci_plat nyetpci_plat_t;
 
 /* ============================================================================
  * Functions: Generic
@@ -128,7 +180,20 @@ nyetpci_get_desc(
 	);
 
 /*
- * Parse a PCI selector string
+ * Get an index into the slices / slice_bases array for the selector
+ *
+ * Returns:
+ *   N - Index
+ *  -1 - Not found
+ */
+int
+nyetpci_find_slice_idx(
+	const nyetpci_plat_t *plat,
+	const nyetpci_sel_t *sel
+	);
+
+/*
+ * Parse a PCI selector string like "pciA:B:C:D"
  * Adapted from FreeBSD's /usr/src/usr.sbin/pciconf/pciconf.c
  *
  * Returns:
@@ -137,7 +202,7 @@ nyetpci_get_desc(
  */
 int
 nyetpci_parse_sel(
-	const char * restrict str,
+	const char *str,
 	nyetpci_sel_t *sel
 	);
 
@@ -174,16 +239,16 @@ nyetpci_plat_free(
  * Map a BAR using a platform-specific method
  *
  * Returns:
- *   NULL - Error
- *   Addr - Address to mapping
+ *  -1 - Error
+ *   0 - Success
  */
-void *
+int
 nyetpci_plat_bar_map(
 	nyetpci_plat_t *plat,
 	const nyetpci_sel_t *sel,
 	int reg,
 	nyetpci_bflags_t flags,
-	size_t *len
+	nyetpci_bar_map_t *map
 	);
 
 /*
@@ -196,9 +261,7 @@ nyetpci_plat_bar_map(
 int
 nyetpci_plat_bar_unmap(
 	nyetpci_plat_t *plat,
-	const nyetpci_sel_t *sel,
-	void *addr,
-	size_t len
+	nyetpci_bar_map_t *map
 	);
 
 /* ============================================================================
@@ -215,7 +278,7 @@ nyetpci_plat_bar_unmap(
  *  -1 - Error
  */
 int
-nyetpci_get_cfg(
+nyetpci_cfg_get(
 	nyetpci_plat_t *plat,
 	const nyetpci_sel_t *sel,
 	int reg,
@@ -233,7 +296,7 @@ nyetpci_get_cfg(
  *  -1 - Error
  */
 int
-nyetpci_set_cfg(
+nyetpci_cfg_set(
 	nyetpci_plat_t *plat,
 	const nyetpci_sel_t *sel,
 	int reg,
@@ -260,7 +323,8 @@ nyetpci_is_bar_reg(
 		|| reg == 0x1C
 		|| reg == 0x20
 		|| reg == 0x24
-		|| reg == 0x30);
+		|| reg == 0x30
+	);
 }
 
 /*
@@ -312,7 +376,7 @@ nyetpci_is_bar_prefetchable(
  * On error the length is set to 0 if the pointer is not NULL.
  */
 uint64_t
-nyetpci_get_bar_phys(
+nyetpci_bar_get_phys(
 	nyetpci_plat_t *plat,
 	const nyetpci_sel_t *sel,
 	int reg,
@@ -323,16 +387,16 @@ nyetpci_get_bar_phys(
  * Map a memory BAR into the address space
  *
  * Returns:
- *  NULL - Error
- *  Addr - Address of the mapping
+ *   0 - Success
+ *  -1 - Error
  */
-void *
+int
 nyetpci_bar_map(
 	nyetpci_plat_t *plat,
 	const nyetpci_sel_t *sel,
 	int reg,
 	nyetpci_bflags_t flags,
-	size_t *len
+	nyetpci_bar_map_t *map
 	);
 
 /*
@@ -345,9 +409,7 @@ nyetpci_bar_map(
 int
 nyetpci_bar_unmap(
 	nyetpci_plat_t *plat,
-	const nyetpci_sel_t *sel,
-	void *addr,
-	size_t len
+	nyetpci_bar_map_t *map
 	);
 
 #undef DEF

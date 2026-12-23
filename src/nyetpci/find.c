@@ -3,6 +3,7 @@
  * Copyright (c) 2026 Alexey Laurentsyeu <alex@paidbsd.org>
  */
 
+#include <assert.h>
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -26,6 +27,9 @@ nyetpci_find(
 	uint32_t *matches_num
 	)
 {
+	assert(matches != NULL);
+	assert(matches_num != NULL);
+
 	nyetpci_sel_t sel = {0};
 
 	*matches_num = 0;
@@ -35,20 +39,20 @@ nyetpci_find(
 	for (int bus = 0; bus < bus_num; bus++) {
 		sel.bus = bus_queue[bus];
 
-		for (sel.dev = 0; sel.dev < 32; sel.dev++) {
-			sel.func = 0;
+		for (sel.device = 0; sel.device < 32; sel.device++) {
+			sel.function = 0;
 
 			if (!nyetpci_is_device(plat, &sel)) {
 				continue;
 			}
 
 			uint8_t hdr_type;
-			if (nyetpci_get_cfg(plat, &sel, 0x0E, 1, &hdr_type) < 0) {
+			if (nyetpci_cfg_get(plat, &sel, 0x0E, 1, &hdr_type) < 0) {
 				return (-1);
 			}
 			uint8_t func_max = ((hdr_type & 0x80) ? 8 : 1);
 
-			for (sel.func = 0; sel.func < func_max; sel.func++) {
+			for (sel.function = 0; sel.function < func_max; sel.function++) {
 				int ok = 1;
 				nyetpci_desc_t desc;
 
@@ -56,34 +60,36 @@ nyetpci_find(
 					continue;
 				}
 
-				if (0
-					|| nyetpci_get_desc(plat, &sel, &desc)             < 0
-					|| nyetpci_get_cfg(plat, &sel, 0x0E, 1, &hdr_type) < 0
-				) {
+				if (nyetpci_get_desc(plat, &sel, &desc) < 0) {
 					return (-1);
 				}
+
+				hdr_type = desc.header_type;
+				bool is_normal = ((hdr_type & NYETPCI_HDR_BITMASK) == NYETPCI_HDR_NORMAL);
 
 #define NO(FLAG, WHAT) (flags & NYETPCI_FIND_##FLAG && desc.WHAT != filt->WHAT)
 				if (flags & NYETPCI_FIND_ANYTHING) {
 					ok = 1;
 				} else if (0
-					|| NO(VENDOR,     vendor)
-					|| NO(DEVICE,     device)
-					|| NO(CLASS,       class)
-					|| NO(SUBCLASS, subclass)
-					|| (((hdr_type & 0x7F) == 0x00) && (0
+					|| NO(VENDOR,           vendor)
+					|| NO(DEVICE,           device)
+					|| NO(CLASS,             class)
+					|| NO(SUBCLASS,       subclass)
+					|| NO(HEADER_TYPE, header_type)
+					|| NO(REVISION_ID, revision_id)
+					|| (is_normal && (0
 						|| NO(SUBSYSTEM_VENDOR, subsystem_vendor)
 						|| NO(SUBSYSTEM_DEVICE, subsystem_device)
 					))
 				) {
 					ok = 0;
 				}
-
+#undef NO
 				if ((hdr_type & 0x7F) == 0x01) {
 					uint8_t b;
 					int seen = 0;
 
-					if (nyetpci_get_cfg(plat, &sel, 0x19, 1, &b) < 0) {
+					if (nyetpci_cfg_get(plat, &sel, 0x19, 1, &b) < 0) {
 						return (-1);
 					}
 

@@ -28,33 +28,6 @@ ecam_offset(
 }
 
 /*
- * Find an ECAM slice for a selector
- *
- * Returns:
- *   NULL - Could not find one
- *   Addr - Address of the slice
- */
-DEF(const nyetpci_ecam_slice_t *)
-ecam_find_slice(
-	const nyetpci_plat_t *plat,
-	const nyetpci_sel_t *sel
-	)
-{
-	for (uint32_t i = 0; i < plat->num_slices; i++) {
-		const nyetpci_ecam_slice_t *slice = &plat->slices[i];
-		if (1
-			&& slice->dom == sel->dom
-			&& sel->bus   >= slice->bus_start
-			&& sel->bus   <= slice->bus_end
-		) {
-			return (slice);
-		}
-	}
-
-	return (NULL);
-}
-
-/*
  * Read from the config space
  * The requested register must be aligned to requested byte width
  * The width must be one of: 1, 2, 4
@@ -64,7 +37,7 @@ ecam_find_slice(
  *  -1 - Error
  */
 int
-nyetpci_get_cfg(
+nyetpci_cfg_get(
 	nyetpci_plat_t *plat,
 	const nyetpci_sel_t *sel,
 	int reg,
@@ -75,13 +48,13 @@ nyetpci_get_cfg(
 	assert(width == 1 || width == 2 || width == 4);
 	assert(reg % width == 0);
 
-	const nyetpci_ecam_slice_t *slice = ecam_find_slice(plat, sel);
-	if (slice == NULL) {
+	int si = nyetpci_find_slice_idx(plat, sel);
+	if (si < 0) {
 		return (-1);
 	}
 
-	uintptr_t paddr = slice->base + ecam_offset(
-		sel->bus - slice->bus_start, sel->dev, sel->func, reg
+	uintptr_t paddr = plat->slice_bases[si] + ecam_offset(
+		sel->bus - plat->slices[si].bus_start, sel->device, sel->function, reg
  	);
 
 	switch (width) {
@@ -114,7 +87,7 @@ nyetpci_get_cfg(
  *  -1 - Error
  */
 int
-nyetpci_set_cfg(
+nyetpci_cfg_set(
 	nyetpci_plat_t *plat,
 	const nyetpci_sel_t *sel,
 	int reg,
@@ -125,13 +98,13 @@ nyetpci_set_cfg(
 	assert((width == 1 || width == 2 || width == 4));
 	assert((reg % width) == 0);
 
-	const nyetpci_ecam_slice_t *slice = ecam_find_slice(plat, sel);
-	if (slice == NULL) {
+	int si = nyetpci_find_slice_idx(plat, sel);
+	if (si < 0) {
 		return (-1);
 	}
 
-	uintptr_t paddr = slice->base + ecam_offset(
-		sel->bus - slice->bus_start, sel->dev, sel->func, reg
+	uintptr_t paddr = plat->slice_bases[si] + ecam_offset(
+		sel->bus - plat->slices[si].bus_start, sel->device, sel->function, reg
  	);
 
 	switch (width) {

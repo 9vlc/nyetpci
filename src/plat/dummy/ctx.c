@@ -18,7 +18,7 @@ nyetpci_plat_init(
 	nyetpci_plat_t *plat
 	)
 {
-	(void)plat;
+	plat->num_slices = 0;
 	return (0);
 }
 

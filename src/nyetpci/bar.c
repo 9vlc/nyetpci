@@ -4,6 +4,7 @@
  */
 
 #include <inttypes.h>
+#include <string.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -22,7 +23,7 @@
  * If the pointer is NULL, do not size the BAR.
  */
 uint64_t
-nyetpci_get_bar_phys(
+nyetpci_bar_get_phys(
 	nyetpci_plat_t *plat,
 	const nyetpci_sel_t *sel,
 	int reg,
@@ -46,7 +47,7 @@ nyetpci_get_bar_phys(
 	}
 
 	uint32_t bar_save, cmd_save, upper_save = 0;
-	if (nyetpci_get_cfg(plat, sel, reg, 4, &bar_save) < 0) {
+	if (nyetpci_cfg_get(plat, sel, reg, 4, &bar_save) < 0) {
 		return (0);
 	}
 
@@ -62,7 +63,7 @@ nyetpci_get_bar_phys(
 	}
 
 	if (is_64) {
-		if (nyetpci_get_cfg(plat, sel, reg + 4, 4, &upper_save) < 0) {
+		if (nyetpci_cfg_get(plat, sel, reg + 4, 4, &upper_save) < 0) {
 			return (0);
 		}
 		bar_base = ((uint64_t)upper_save << 32) | (uint64_t)(bar_save & base_mask);
@@ -76,12 +77,12 @@ nyetpci_get_bar_phys(
 	}
 
 	DEBUG_PRINTF("Disabling BAR IO\n");
-	if (nyetpci_get_cfg(plat, sel, 0x04, 4, &cmd_save) < 0) {
+	if (nyetpci_cfg_get(plat, sel, 0x04, 4, &cmd_save) < 0) {
 		return (0);
 	}
 
 	tmp = cmd_save & ~0x03;
-	if (nyetpci_set_cfg(plat, sel, 0x04, 4, &tmp) < 0) {
+	if (nyetpci_cfg_set(plat, sel, 0x04, 4, &tmp) < 0) {
 		return (0);
 	}
 
@@ -92,9 +93,9 @@ nyetpci_get_bar_phys(
 	 */
 	tmp = UINT32_MAX;
 	if (0
-		|| nyetpci_set_cfg(plat, sel, reg, 4, &tmp)               < 0
-		|| (is_64 && nyetpci_set_cfg(plat, sel, reg + 4, 4, &tmp) < 0)
-		|| nyetpci_get_cfg(plat, sel, reg, 4, &tmp)               < 0
+		|| nyetpci_cfg_set(plat, sel, reg, 4, &tmp)               < 0
+		|| (is_64 && nyetpci_cfg_set(plat, sel, reg + 4, 4, &tmp) < 0)
+		|| nyetpci_cfg_get(plat, sel, reg, 4, &tmp)               < 0
 	) {
 		goto restore;
 	}
@@ -103,7 +104,7 @@ nyetpci_get_bar_phys(
 	size_mask = (uint64_t)tmp;
 
 	if (is_64) {
-		if (nyetpci_get_cfg(plat, sel, reg + 4, 4, &tmp) < 0) {
+		if (nyetpci_cfg_get(plat, sel, reg + 4, 4, &tmp) < 0) {
 			size_mask = 0;
 			goto restore;
 		}
@@ -112,14 +113,14 @@ nyetpci_get_bar_phys(
 
 restore:
 	if (0
-		|| nyetpci_set_cfg(plat, sel, reg, 4, &bar_save)                 < 0
-		|| (is_64 && nyetpci_set_cfg(plat, sel, reg + 4, 4, &upper_save) < 0)
+		|| nyetpci_cfg_set(plat, sel, reg, 4, &bar_save)                 < 0
+		|| (is_64 && nyetpci_cfg_set(plat, sel, reg + 4, 4, &upper_save) < 0)
 	) {
 		bar_base = 0;
 	}
 
 	DEBUG_PRINTF("Enabling BAR IO\n");
-	if (nyetpci_set_cfg(plat, sel, 0x04, 4, &cmd_save) < 0) {
+	if (nyetpci_cfg_set(plat, sel, 0x04, 4, &cmd_save) < 0) {
 		return (0);
 	}
 
@@ -137,33 +138,33 @@ restore:
  * Map a memory BAR into the address space
  *
  * Returns:
- *  NULL - Error
- *  Addr - Address of the mapping
+ *   0 - Success
+ *  -1 - Error
  */
-void *
+int
 nyetpci_bar_map(
 	nyetpci_plat_t *plat,
 	const nyetpci_sel_t *sel,
 	int reg,
-	uint32_t flags,
-	uint64_t *len
+	nyetpci_bflags_t bflags,
+	nyetpci_bar_map_t *map
 	)
 {
-	if (len != NULL) {
-		*len = 0;
-	}
+	memset(map, 0, sizeof(nyetpci_bar_map_t));
 
 	uint32_t bar;
 	if (0
-		|| nyetpci_get_cfg(plat, sel, reg, 4, &bar) <  0
+		|| !nyetpci_is_device(plat, sel)
+		|| nyetpci_cfg_get(plat, sel, reg, 4, &bar) <  0
 		|| bar                                      == 0
 		|| bar                                      == UINT32_MAX
 		|| (reg != 0x30 && nyetpci_is_bar_ioport(bar))
 	) {
-		return (NULL);
+		DEBUG_PRINTF("Died early\n");
+		return (-1);
 	}
 
-	return (nyetpci_plat_bar_map(plat, sel, reg, flags, len));
+	return (nyetpci_plat_bar_map(plat, sel, reg, bflags, map));
 }
 
 /*
@@ -176,10 +177,8 @@ nyetpci_bar_map(
 int
 nyetpci_bar_unmap(
 	nyetpci_plat_t *plat,
-	const nyetpci_sel_t *sel,
-	void *addr,
-	uint64_t len
+	nyetpci_bar_map_t *map
 	)
 {
-	return (nyetpci_plat_bar_unmap(plat, sel, addr, len));
+	return (nyetpci_plat_bar_unmap(plat, map));
 }

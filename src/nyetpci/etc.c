@@ -11,7 +11,7 @@
 #include <nyetpci.h>
 
 /*
- * Parse a PCI selector string
+ * Parse a PCI selector string like "pciA:B:C:D"
  * Adapted from FreeBSD's /usr/src/usr.sbin/pciconf/pciconf.c
  *
  * Returns:
@@ -20,7 +20,7 @@
  */
 int
 nyetpci_parse_sel(
-	const char * restrict str,
+	const char *str,
 	nyetpci_sel_t *sel
 	)
 {
@@ -50,10 +50,10 @@ nyetpci_parse_sel(
 		}
 
 		if (i > 0 && *ep == '\0') {
-			sel->func = ((i > 2) ? selarr[--i] : 0);
-			sel->dev = ((i > 0) ? selarr[--i] : 0);
-			sel->bus = ((i > 0) ? selarr[--i] : 0);
-			sel->dom = ((i > 0) ? selarr[--i] : 0);
+			sel->function = ((i > 2) ? selarr[--i] : 0);
+			sel->device   = ((i > 0) ? selarr[--i] : 0);
+			sel->bus      = ((i > 0) ? selarr[--i] : 0);
+			sel->domain   = ((i > 0) ? selarr[--i] : 0);
 
 			return (0);
 		}
